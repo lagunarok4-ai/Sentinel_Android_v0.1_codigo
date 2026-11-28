@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
             iocs=bundled;
             updateBase();
         } catch(Exception e) {
-            base.setText("Falha ao carregar a base incluída. Importe uma base para comparar indicadores.");
+            base.setText(R.string.base_error);
         }
         controls();
     }
@@ -64,12 +64,12 @@ public class MainActivity extends Activity {
     private Button button(LinearLayout l,String s,boolean primary,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(primary?BG:WHITE);b.setBackground(rounded(primary?GREEN:0xff263943,primary?0:0xff38515e));b.setMinHeight(dp(48)); b.setPadding(dp(10),dp(7),dp(10),dp(7));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);l.addView(b,p);b.setOnClickListener(v->action.run());return b;}
     private void controls(){scan.setEnabled(!busy);imp.setEnabled(!busy);reset.setEnabled(!busy&&bundled!=null&&iocs!=bundled);json.setEnabled(!busy&&result!=null);pdf.setEnabled(!busy&&result!=null);hash.setEnabled(!busy&&result!=null);}
     private void setBusy(boolean value){busy=value;progress.setVisibility(value?View.VISIBLE:View.GONE);controls();}
-    private void updateBase(){base.setText(iocs.source+"\nPacotes: "+iocs.packages.size()+"  |  Hashes: "+iocs.hashes.size()+(iocs.digest.isEmpty()?"":"\nSHA-256 da base: "+iocs.digest));controls();}
-    private void invalidateReport(){result=null;reportBytes=null;reportHash=null;status.setText("Execute uma nova auditoria.");results.removeAllViews();text(results,"Resultados",19,WHITE,true);text(results,"Nenhum relatório atual.",14,MUTED,false);controls();}
-    private void startScan(){invalidateReport();setBusy(true);status.setText("Auditoria em andamento…"); final Audit.Iocs snapshot=iocs;
-        worker.execute(()->{try{Audit.Result r=Audit.run(getApplicationContext(),snapshot);byte[] bytes=r.data.toString(2).getBytes(StandardCharsets.UTF_8);String digest=Audit.sha(bytes);runOnUiThread(()->{if(isDestroyed())return;result=r;reportBytes=bytes;reportHash=digest;render();setBusy(false);});}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;status.setText("Falha na auditoria: "+e.getClass().getSimpleName());setBusy(false);});}});
+    private void updateBase(){base.setText(getString(R.string.base_summary,iocs.source,iocs.packages.size(),iocs.hashes.size(),iocs.digest));controls();}
+    private void invalidateReport(){result=null;reportBytes=null;reportHash=null;status.setText(R.string.scan_again);results.removeAllViews();text(results,"Resultados",19,WHITE,true);text(results,"Nenhum relatório atual.",14,MUTED,false);controls();}
+    private void startScan(){invalidateReport();setBusy(true);status.setText(R.string.scanning); final Audit.Iocs snapshot=iocs;
+        worker.execute(()->{try{Audit.Result r=Audit.run(getApplicationContext(),snapshot);byte[] bytes=r.data.toString(2).getBytes(StandardCharsets.UTF_8);String digest=Audit.sha(bytes);runOnUiThread(()->{if(isDestroyed())return;result=r;reportBytes=bytes;reportHash=digest;render();setBusy(false);});}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;status.setText(getString(R.string.scan_failed,e.getClass().getSimpleName()));setBusy(false);});}});
     }
-    private void render(){status.setText("Auditoria concluída — não é um atestado de segurança");results.removeAllViews();text(results,"Resultados",19,WHITE,true);
+    private void render(){status.setText(R.string.scan_complete);results.removeAllViews();text(results,"Resultados",19,WHITE,true);
         text(results,"Confirmação de comprometimento exige análise independente.",14,WHITE,true);
         text(results,result.apps.length()+" aplicativos visíveis  •  "+result.matches+" coincidências IOC",19,GREEN,true);
         text(results,result.reviews+" itens para revisão  •  "+result.errors.length()+" limitações/erros de leitura",14,MUTED,false);

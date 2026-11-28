@@ -1,0 +1,8 @@
+<resources>
+    <string name="base_error">Falha ao carregar a base incluída. Importe uma base para comparar indicadores.</string>
+    <string name="scan_again">Execute uma nova auditoria.</string>
+    <string name="scanning">Auditoria em andamento…</string>
+    <string name="scan_complete">Auditoria concluída — não é um atestado de segurança</string>
+    <string name="scan_failed">Falha na auditoria: %1$s</string>
+    <string name="base_summary">%1$s\nPacotes: %2$d  |  Hashes: %3$d\nSHA-256 da base: %4$s</string>
+</resources>
