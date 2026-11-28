@@ -28,7 +28,7 @@ final class Audit {
         final Set<String> packages = new HashSet<>(), hashes = new HashSet<>();
         final String source, digest;
         Iocs(String source, String digest) { this.source=source; this.digest=digest; }
-        static Iocs empty() { return new Iocs("Nenhuma base importada", ""); }
+        static Iocs empty() { return new Iocs("Nenhuma base carregada", ""); }
         static Iocs parse(byte[] raw) throws Exception {
             JSONObject j = new JSONObject(new String(raw, java.nio.charset.StandardCharsets.UTF_8));
             String source=j.getString("source").trim();
@@ -54,7 +54,7 @@ final class Audit {
     }
     static Result run(Context c, Iocs iocs) throws Exception {
         Result r=new Result(); PackageManager pm=c.getPackageManager();
-        r.data.put("schema",1).put("app_version","0.1.0").put("started_utc",Instant.now().toString()).put("limitations",LIMIT);
+        r.data.put("schema",1).put("app_version","0.2.0").put("started_utc",Instant.now().toString()).put("limitations",LIMIT);
         JSONObject device=new JSONObject().put("manufacturer",Build.MANUFACTURER).put("model",Build.MODEL).put("android",Build.VERSION.RELEASE).put("sdk",Build.VERSION.SDK_INT).put("security_patch",Build.VERSION.SECURITY_PATCH);
         try { device.put("adb_enabled",Settings.Global.getInt(c.getContentResolver(),Settings.Global.ADB_ENABLED,0)!=0); } catch(Exception e) { r.error("Estado ADB",e); }
         try { device.put("developer_options",Settings.Global.getInt(c.getContentResolver(),Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,0)!=0); } catch(Exception e) { r.error("Opções desenvolvedor",e); }
@@ -80,12 +80,12 @@ final class Audit {
                 }
                 app.put("sensitive_requested",requested).put("sensitive_granted",granted).put("special_access_requested_not_verified",special);
                 if(!system && granted.length()>0 && !p.packageName.equals(c.getPackageName())) r.finding("REVISAR",p.packageName,label+" possui "+granted.length()+" permissões sensíveis concedidas. Permissões podem ser legítimas; confira a finalidade do app.");
-                if(iocs.packages.contains(p.packageName)) r.finding("IOC",p.packageName,"Nome de pacote coincide exatamente com a base importada. Não confirma identidade ou infecção.");
+                if(iocs.packages.contains(p.packageName)) r.finding("IOC",p.packageName,"Nome de pacote coincide exatamente com a base selecionada. Não confirma identidade ou infecção.");
                 if(!iocs.hashes.isEmpty()) {
                     JSONArray apkHashes=new JSONArray(); List<String> paths=new ArrayList<>(); if(a.sourceDir!=null) paths.add(a.sourceDir); if(a.splitSourceDirs!=null) Collections.addAll(paths,a.splitSourceDirs);
                     if(paths.isEmpty()) { r.hashFailed++; r.errors.put("APK inacessível: "+p.packageName); }
                     for(String path:paths) {
-                        try { String hash=shaFile(new File(path)); r.hashChecked++; apkHashes.put(new JSONObject().put("file",new File(path).getName()).put("sha256",hash)); if(iocs.hashes.contains(hash)) r.finding("IOC",p.packageName,"SHA-256 de "+new File(path).getName()+" coincide com a base importada: "+hash); }
+                        try { String hash=shaFile(new File(path)); r.hashChecked++; apkHashes.put(new JSONObject().put("file",new File(path).getName()).put("sha256",hash)); if(iocs.hashes.contains(hash)) r.finding("IOC",p.packageName,"SHA-256 de "+new File(path).getName()+" coincide com a base selecionada: "+hash); }
                         catch(Exception e) { r.hashFailed++; r.error("Hash APK "+p.packageName,e); }
                     }
                     app.put("apk_hashes",apkHashes);
@@ -106,6 +106,7 @@ final class Audit {
         String vpn="Não observada nas redes visíveis";
         try { ConnectivityManager cm=c.getSystemService(ConnectivityManager.class); for(Network n:cm.getAllNetworks()) { NetworkCapabilities cap=cm.getNetworkCapabilities(n); if(cap!=null&&cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) { vpn="VPN observada"; r.finding("REVISAR","VPN","VPN visível para este app. Não identifica o fornecedor nem comprova vigilância."); break; } } } catch(Exception e) { vpn="Não verificável"; r.error("VPN",e); }
         r.data.put("accessibility_enabled",accessibility).put("active_admins_visible",admins).put("vpn",vpn).put("apps",r.apps).put("findings",r.findings).put("errors",r.errors).put("finished_utc",Instant.now().toString());
+        r.data.put("compromise_assessment","Requer validação forense independente");
         r.data.put("summary",new JSONObject().put("apps_visible",r.apps.length()).put("ioc_matches",r.matches).put("review_items",r.reviews).put("apk_hashes_checked",r.hashChecked).put("apk_hashes_failed",r.hashFailed).put("errors",r.errors.length()));
         return r;
     }

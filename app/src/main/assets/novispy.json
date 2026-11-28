@@ -1,0 +1,10 @@
+{
+  "source": "Amnesty International Security Lab · NoviSpy (dez/2024) · https://github.com/AmnestyTech/investigations/blob/3d8f248a0d015f183724ae7d096a5c46a8bb5fc7/2024-12-16_serbia_novispy/novispy.stix2",
+  "packages": [
+    "com.accesibilityservice",
+    "com.gu.activity",
+    "com.li.activity",
+    "com.serv.services"
+  ],
+  "apk_sha256": []
+}
