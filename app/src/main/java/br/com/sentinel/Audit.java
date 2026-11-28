@@ -29,8 +29,32 @@ final class Audit {
         final String source, digest;
         Iocs(String source, String digest) { this.source=source; this.digest=digest; }
         static Iocs empty() { return new Iocs("Nenhuma base carregada", ""); }
+        // A base contém apenas um objeto e listas de strings. Limite a profundidade
+        // antes de entregar dados externos ao analisador recursivo do Android.
+        private static void checkNesting(String json) throws IOException {
+            int depth = 0;
+            boolean inString = false;
+            for (int i = 0; i < json.length(); i++) {
+                char c = json.charAt(i);
+                if (inString) {
+                    if (c == '\\') i++;
+                    else if (c == '"') inString = false;
+                } else if (c == '"') {
+                    inString = true;
+                } else if (c == '{' || c == '[') {
+                    if (++depth > 2) throw new IOException("Estrutura de base inválida.");
+                } else if (c == '}' || c == ']') {
+                    if (--depth < 0) throw new IOException("Estrutura de base inválida.");
+                } else if (c == '/' || c == '#' || c == '\'') {
+                    throw new IOException("Use JSON com aspas duplas e sem comentários.");
+                }
+            }
+            if (inString || depth != 0) throw new IOException("Documento incompleto.");
+        }
         static Iocs parse(byte[] raw) throws Exception {
-            JSONObject j = new JSONObject(new String(raw, java.nio.charset.StandardCharsets.UTF_8));
+            String json = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+            checkNesting(json);
+            JSONObject j = new JSONObject(json);
             String source=j.getString("source").trim();
             if(source.isEmpty() || source.length()>500) throw new IOException("Informe uma fonte válida (até 500 caracteres).");
             JSONArray p=j.getJSONArray("packages"), h=j.getJSONArray("apk_sha256");
@@ -61,7 +85,7 @@ final class Audit {
         r.data.put("device",device);
         r.data.put("ioc_base",new JSONObject().put("source",iocs.source).put("sha256",iocs.digest).put("package_count",iocs.packages.size()).put("apk_hash_count",iocs.hashes.size()));
         List<PackageInfo> packages=new ArrayList<>();
-        try { packages=pm.getInstalledPackages(PackageManager.GET_PERMISSIONS); } catch(Exception e) { r.error("Inventário de pacotes",e); }
+        try { packages.addAll(pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)); } catch(Exception e) { r.error("Inventário de pacotes",e); }
         packages.sort(Comparator.comparing(p->p.packageName));
         for(PackageInfo p:packages) {
             try {

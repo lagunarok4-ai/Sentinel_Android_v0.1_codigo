@@ -29,6 +29,10 @@ public class AuditTest {
         assertThrows(IOException.class, () -> parse("\"org.*\"", ""));
     }
 
+    @Test public void rejectsExcessiveNestingBeforeParsing() {
+        assertThrows(IOException.class, () -> parse("[".repeat(12000), ""));
+    }
+
     @Test public void enforcesReadLimit() throws Exception {
         assertEquals(4, Audit.readLimited(new ByteArrayInputStream(new byte[4]), 4).length);
         assertThrows(IOException.class, () -> Audit.readLimited(new ByteArrayInputStream(new byte[5]), 4));
