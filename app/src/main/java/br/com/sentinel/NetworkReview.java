@@ -81,14 +81,14 @@ final class NetworkReview {
     }
 
     String summary() {
-        return rows+" conexões analisadas · "+skipped+" linhas ignoradas";
+        return "Conexões analisadas: "+rows+" · Linhas ignoradas: "+skipped;
     }
 
     String format(int limit) {
         StringBuilder out=new StringBuilder(summary());
         for (Kind kind : Kind.values()) {
             Map<String,Integer> entries=groups.get(kind);
-            out.append("\n\n").append(kind.label).append(" · ").append(entries.size()).append(" grupos");
+            out.append("\n\n").append(kind.label).append(" · Grupos: ").append(entries.size());
             int shown=0;
             for (Map.Entry<String,Integer> entry:entries.entrySet()) {
                 if (shown++==limit) { out.append("\nDemais grupos no relatório exportado."); break; }
