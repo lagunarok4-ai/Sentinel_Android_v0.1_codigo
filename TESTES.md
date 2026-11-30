@@ -1,4 +1,14 @@
-# Validação do Sentinel 0.2.0
+# Relatório de testes do Sentinel
+
+## Sentinel 0.3.0 — comparação de conexões
+
+O conjunto de regressão inclui três testes da análise de rede e seis da auditoria local. Os registros de rede de teste são sintéticos, com IPs reservados para documentação. Os cenários cobrem normalização de maiúsculas e ponto final, porta FCM documentada e divergente, domínio com sufixo enganoso, consulta DNS, ausência de domínio, CSV incompatível ou vazio, linha malformada, UTF-8 com BOM, quebras de linha CRLF, coluna opcional e contagem repetida.
+
+O teste de interface instala o APK no Android 15, executa a auditoria, importa um CSV pelo seletor de arquivos e confere a atribuição do pacote e o alerta de porta divergente.
+
+A [execução 46445179733](https://github.com/lagunarok4-ai/Sentinel_Android_v0.1_codigo/actions/runs/46445179733) concluiu a compilação, os testes unitários, o lint, a verificação de assinatura e o teste no emulador com sucesso. APK de debug da revisão `6796d39`, SHA-256 `3f3ffb4ac34471bad485ad38fd073e568c62a4856782c3d4ecd87ca22d415aa1`. Nenhum tráfego de um aparelho físico foi analisado nessa validação.
+
+## Sentinel 0.2.0
 
 ## Resultado da compilação local
 
