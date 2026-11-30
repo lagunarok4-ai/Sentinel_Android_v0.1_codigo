@@ -1,4 +1,4 @@
-# Sentinel • Android 0.2.0
+# Sentinel • Android 0.3.0
 
 Primeira versão experimental de um auditor local para o próprio telefone ou um telefone cujo titular autorizou expressamente a análise. Não é antivírus certificado, detector específico de Pegasus, nem ferramenta para atribuir vigilância a uma pessoa ou instituição.
 
@@ -73,3 +73,13 @@ O comando recebe a pasta gerada pelo AndroidQF. Guarde o JSON do Sentinel separa
 ## Estado de validação
 
 Consulte [o relatório de testes e o roteiro de validação](TESTES.md).
+
+## Comparar conexões reais do aparelho
+
+1. No PCAPdroid, inicie uma captura local, use os apps de interesse e encerre a captura. Basta registrar metadados das conexões. Dispensa root, certificado de interceptação e descriptografia TLS. A captura sem root usa a VPN do Android e pode substituir o WARP durante esse período. Reative a VPN habitual depois.
+2. Em **Conexões**, exporte a tabela CSV. No Sentinel, toque em **Comparar conexões do PCAPdroid** e selecione o arquivo local. O limite é 5 MiB ou 30 mil registros. O painel mostra até 12 grupos por categoria. **Salvar análise de rede** grava todos em texto. Os arquivos podem revelar hábitos de uso.
+3. Confira o pacote atribuído pelo coletor, domínio observado, IP remoto, porta e protocolo. Em **Revisar porta ou protocolo**, o nome consta do catálogo, mas o transporte observado diverge da combinação documentada. Em **Fora do catálogo**, o nome observado não consta do recorte. Um serviço legítimo pode usar outros endereços, inclusive de um fabricante, CDN ou terceiro. Sem hostname utilizável, o IP é exibido separadamente. Consultas DNS não são tratadas como conexões ao nome consultado.
+
+A referência inicial cobre conectividade Android, notificações FCM, serviços compartilhados Google, atualizações Chrome e alguns servidores de atualização do sistema. A correspondência é exata. Não autentica o servidor, o app ou seu certificado. Os dados vêm da janela e dos filtros da captura escolhida. Não há recuperação retroativa nem captura pelo próprio Sentinel. Linhas com quantidade inesperada de colunas são contabilizadas como ignoradas.
+
+[Requisitos de rede do Android Enterprise](https://support.google.com/work/android/answer/10513641?hl=pt-br) · [Coletor PCAPdroid](https://github.com/emanuele-f/PCAPdroid)

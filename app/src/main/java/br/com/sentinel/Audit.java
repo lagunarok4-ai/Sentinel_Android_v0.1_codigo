@@ -78,7 +78,7 @@ final class Audit {
     }
     static Result run(Context c, Iocs iocs) throws Exception {
         Result r=new Result(); PackageManager pm=c.getPackageManager();
-        r.data.put("schema",1).put("app_version","0.2.0").put("started_utc",Instant.now().toString()).put("limitations",LIMIT);
+        r.data.put("schema",1).put("app_version","0.3.0").put("started_utc",Instant.now().toString()).put("limitations",LIMIT);
         JSONObject device=new JSONObject().put("manufacturer",Build.MANUFACTURER).put("model",Build.MODEL).put("android",Build.VERSION.RELEASE).put("sdk",Build.VERSION.SDK_INT).put("security_patch",Build.VERSION.SECURITY_PATCH);
         try { device.put("adb_enabled",Settings.Global.getInt(c.getContentResolver(),Settings.Global.ADB_ENABLED,0)!=0); } catch(Exception e) { r.error("Estado ADB",e); }
         try { device.put("developer_options",Settings.Global.getInt(c.getContentResolver(),Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,0)!=0); } catch(Exception e) { r.error("Opções desenvolvedor",e); }
