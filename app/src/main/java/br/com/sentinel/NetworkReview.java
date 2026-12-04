@@ -2,6 +2,7 @@ package br.com.sentinel;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.EOFException;
 import java.io.StringReader;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -32,6 +33,7 @@ final class NetworkReview {
 
     final EnumMap<Kind,Map<String,Integer>> groups = new EnumMap<>(Kind.class);
     int rows, skipped;
+    private String warning;
 
     NetworkReview() {
         for (Kind kind : Kind.values()) groups.put(kind,new TreeMap<>());
@@ -48,7 +50,14 @@ final class NetworkReview {
         while ((line=input.readLine())!=null) {
             if (line.trim().isEmpty()) continue;
             if (result.rows+result.skipped >= 30000) throw new IOException("Exporte até 30 mil conexões por arquivo.");
-            String[] fields = readRecord(input, line, extended ? 18 : 17);
+            String[] fields;
+            try {
+                fields = readRecord(input, line, extended ? 18 : 17);
+            } catch (EOFException e) {
+                if (result.rows == 0) throw e;
+                result.warning = e.getMessage();
+                break;
+            }
             if (fields == null || !result.add(fields)) result.skipped++;
             else result.rows++;
         }
@@ -56,7 +65,7 @@ final class NetworkReview {
         return result;
     }
 
-    // Consome o registro inteiro, inclusive quebras de linha dentro de aspas.
+    // Limite em unidades UTF-16 do registro, com CR, LF e CRLF internos normalizados para LF.
     private static String[] readRecord(BufferedReader input, String line, int columns) throws IOException {
         String[] fields = new String[columns];
         StringBuilder value = new StringBuilder();
@@ -93,7 +102,7 @@ final class NetworkReview {
             }
             if (!quoted) break;
             line = input.readLine();
-            if (line == null) return null;
+            if (line == null) throw new EOFException("Importação incompleta: campo entre aspas sem fechamento. Apenas os registros anteriores foram analisados.");
             size++;
             if (valid) value.append('\n');
         }
@@ -126,7 +135,8 @@ final class NetworkReview {
     }
 
     String summary() {
-        return "Conexões analisadas: "+rows+" · Linhas ignoradas: "+skipped;
+        String counts = "Conexões analisadas: "+rows+" · Registros ignorados: "+skipped;
+        return warning == null ? counts : warning+"\n"+counts;
     }
 
     String format(int limit) {
