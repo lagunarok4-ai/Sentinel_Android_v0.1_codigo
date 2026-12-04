@@ -2,6 +2,7 @@ package br.com.sentinel;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.EOFException;
 import java.io.StringReader;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -25,13 +26,14 @@ final class NetworkReview {
     }
 
     enum Kind {
-        REVIEW("Revisar porta ou protocolo"), UNKNOWN("Fora do catálogo"), IP("Sem domínio comparável"), MATCH("Destino documentado");
+        REVIEW("Revisar porta ou protocolo"), UNKNOWN("Fora do catálogo"), IP("Sem domínio comparável"), MATCH("Nome, protocolo e porta compatíveis com o catálogo (titularidade do IP não verificada)");
         final String label;
         Kind(String label) { this.label=label; }
     }
 
     final EnumMap<Kind,Map<String,Integer>> groups = new EnumMap<>(Kind.class);
     int rows, skipped;
+    private String warning;
 
     NetworkReview() {
         for (Kind kind : Kind.values()) groups.put(kind,new TreeMap<>());
@@ -48,13 +50,65 @@ final class NetworkReview {
         while ((line=input.readLine())!=null) {
             if (line.trim().isEmpty()) continue;
             if (result.rows+result.skipped >= 30000) throw new IOException("Exporte até 30 mil conexões por arquivo.");
-            if (line.length()>16384) { result.skipped++; continue; }
-            String[] fields=line.split(",",19);
-            if (fields.length!=(extended?18:17) || !result.add(fields)) result.skipped++;
+            String[] fields;
+            try {
+                fields = readRecord(input, line, extended ? 18 : 17);
+            } catch (EOFException e) {
+                if (result.rows == 0) throw e;
+                result.warning = e.getMessage();
+                break;
+            }
+            if (fields == null || !result.add(fields)) result.skipped++;
             else result.rows++;
         }
         if (result.rows==0) throw new IOException("Nenhuma conexão válida no CSV.");
         return result;
+    }
+
+    // Limite em unidades UTF-16 do registro, com CR, LF e CRLF internos normalizados para LF.
+    private static String[] readRecord(BufferedReader input, String line, int columns) throws IOException {
+        String[] fields = new String[columns];
+        StringBuilder value = new StringBuilder();
+        boolean quoted = false, closed = false, valid = true, fieldStart = true;
+        long size = 0;
+        int column = 0;
+        while (true) {
+            size += line.length();
+            valid &= size <= 16384;
+            for (int i = 0; i < line.length(); i++) {
+                char c = line.charAt(i);
+                if (quoted && c == '"') {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                        if (valid) value.append('"');
+                        i++;
+                    } else {
+                        quoted = false;
+                        closed = true;
+                    }
+                } else if (!quoted && c == ',') {
+                    if (valid) fields[column] = value.toString();
+                    valid &= ++column < columns;
+                    value.setLength(0);
+                    closed = false;
+                    fieldStart = true;
+                } else if (!quoted && c == '"' && fieldStart && !closed) {
+                    quoted = true;
+                    fieldStart = false;
+                } else {
+                    if (!quoted && (closed || c == '"')) valid = false;
+                    fieldStart = false;
+                    if (valid) value.append(c);
+                }
+            }
+            if (!quoted) break;
+            line = input.readLine();
+            if (line == null) throw new EOFException("Importação incompleta: campo entre aspas sem fechamento. Apenas os registros anteriores foram analisados.");
+            size++;
+            if (valid) value.append('\n');
+        }
+        if (!valid || column != columns - 1) return null;
+        fields[column] = value.toString();
+        return fields;
     }
 
     private boolean add(String[] f) {
@@ -81,7 +135,8 @@ final class NetworkReview {
     }
 
     String summary() {
-        return "Conexões analisadas: "+rows+" · Linhas ignoradas: "+skipped;
+        String counts = "Conexões analisadas: "+rows+" · Registros ignorados: "+skipped;
+        return warning == null ? counts : warning+"\n"+counts;
     }
 
     String format(int limit) {
