@@ -25,6 +25,16 @@ public class NetworkReviewTest {
         assertThrows(IOException.class,()->NetworkReview.parse(NetworkReview.HEADER));
     }
 
+    @Test public void readsQuotedFieldsWithoutShiftingColumns() throws Exception {
+        String record = row("mtalk.google.com",5228,"TLS")
+                .replace(",App,", ",\"App, \"\"edição\"\"\r\nmóvel\",");
+        NetworkReview review = NetworkReview.parse(NetworkReview.HEADER+"\n"+record);
+        assertEquals(1,review.rows);
+        assertEquals(0,review.skipped);
+        assertEquals(1,review.groups.get(NetworkReview.Kind.MATCH).size());
+        assertTrue(review.format(12).contains("titularidade do IP não verificada"));
+    }
+
     @Test public void aggregatesRepeatedObservations() throws Exception {
         String line=row("chromiumdash.appspot.com",443,"TLS")+",";
         NetworkReview r=NetworkReview.parse("\ufeff"+NetworkReview.HEADER+",Malicious\r\n"+line+"\r\n"+line);
