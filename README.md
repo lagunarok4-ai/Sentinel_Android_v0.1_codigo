@@ -1,4 +1,4 @@
-# Sentinel • Android 0.3.0
+# Sentinel • Android 0.4.0
 
 Primeira versão experimental de um auditor local para o próprio telefone ou um telefone cujo titular autorizou expressamente a análise. Não é antivírus certificado, detector específico de Pegasus, nem ferramenta para atribuir vigilância a uma pessoa ou instituição.
 
@@ -30,7 +30,7 @@ Resultado esperado: `app/build/outputs/apk/debug/app-debug.apk`. No Android Stud
 
 ## Importação de indicadores (IOCs)
 
-O APK inclui os quatro nomes de pacote da investigação NoviSpy, de dezembro de 2024. A base fica em `app/src/main/assets/novispy.json`. A comparação usa o identificador completo, com distinção de maiúsculas e minúsculas. Para reproduzir a seleção, extraia apenas os padrões STIX de igualdade simples com `app:id` da revisão abaixo. Domínios, certificados e hashes genéricos de arquivo ficaram fora da seleção. A base incluída não cobre Pegasus. Uma importação substitui a base durante a sessão. O botão **Restaurar base incluída** recupera a seleção original e invalida o relatório anterior.
+O APK inclui os quatro nomes de pacote e três SHA-256 de certificados da investigação NoviSpy, de dezembro de 2024. A base fica em `app/src/main/assets/novispy.json`. A comparação usa o identificador completo, com distinção de maiúsculas e minúsculas. Para reproduzir a seleção, extraia os padrões STIX de igualdade simples com `app:id` e `app:cert.sha256` da revisão abaixo. Domínios e hashes genéricos de arquivo ficaram fora da seleção. A base incluída não cobre Pegasus. Uma importação substitui a base durante a sessão. O botão **Restaurar base incluída** recupera a seleção original e invalida o relatório anterior.
 
 Fonte primária — [Amnesty International Security Lab, NoviSpy, revisão fixa](https://github.com/AmnestyTech/investigations/blob/3d8f248a0d015f183724ae7d096a5c46a8bb5fc7/2024-12-16_serbia_novispy/novispy.stix2). SHA-256 do arquivo STIX de origem: `02bfceea5a2c32b159f11569736448398e35e7f0fc7d137385b943ec60697360`.
 
@@ -44,7 +44,7 @@ O importador aceita JSON no formato abaixo. `iocs-exemplo.json` contém um pacot
 }
 ```
 
-Ambas as listas são obrigatórias, ao menos uma deve conter valores. `apk_sha256` recebe apenas hashes hexadecimais SHA-256 de 64 caracteres referentes a arquivos APK; não use hashes de certificados, outros arquivos ou domínios. O limite de importação é 5 MB / 100.000 indicadores. O aplicativo não valida a reputação da fonte nem a autenticidade criptográfica da base, apenas registra seu hash. Use indicadores de fontes confiáveis; evite listas aleatórias. A base pode ser substituída manualmente e uma nova auditoria é necessária.
+`packages` e `apk_sha256` são obrigatórios. `cert_sha256` é uma lista opcional de SHA-256 de certificados de assinatura. Ao menos uma das três listas precisa ter valores. Android 9+ distingue assinantes atuais e históricos conforme disponibilidade. No Android 8 o relatório identifica a leitura legada. Acessibilidade informa capacidades declaradas de leitura de janelas e, no Android 11+, de captura de tela. `apk_sha256` recebe apenas hashes hexadecimais SHA-256 de 64 caracteres referentes a arquivos APK; não use hashes de certificados, outros arquivos ou domínios. O limite de importação é 5 MB / 100.000 indicadores. O aplicativo não valida a reputação da fonte nem a autenticidade criptográfica da base, apenas registra seu hash. Use indicadores de fontes confiáveis; evite listas aleatórias. A base pode ser substituída manualmente e uma nova auditoria é necessária.
 
 ## Investigação complementar com AndroidQF e MVT
 

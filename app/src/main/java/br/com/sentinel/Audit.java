@@ -26,6 +26,7 @@ final class Audit {
     static final String LIMIT = "Auditoria do perfil atual, sem root. Não detecta processos ocultos, tráfego de outros apps, exploits zero-click ou comprometimento do kernel. Ausência de achados não descarta espionagem; coincidências de IOC exigem validação independente. Não atribui autoria.";
     static class Iocs {
         final Set<String> packages = new HashSet<>(), hashes = new HashSet<>();
+        final Set<String> certificates = new HashSet<>();
         final String source, digest;
         Iocs(String source, String digest) { this.source=source; this.digest=digest; }
         static Iocs empty() { return new Iocs("Nenhuma base carregada", ""); }
@@ -58,11 +59,18 @@ final class Audit {
             String source=j.getString("source").trim();
             if(source.isEmpty() || source.length()>500) throw new IOException("Informe uma fonte válida (até 500 caracteres).");
             JSONArray p=j.getJSONArray("packages"), h=j.getJSONArray("apk_sha256");
-            if(p.length()+h.length()>100000) throw new IOException("Base excede 100.000 indicadores.");
+            JSONArray certs = j.has("cert_sha256") ? j.getJSONArray("cert_sha256") : new JSONArray();
+            if((long)p.length()+h.length()+certs.length()>100000) throw new IOException("Base excede 100.000 indicadores.");
             Iocs out=new Iocs(source, sha(raw));
             for(int i=0;i<p.length();i++) { String s=p.getString(i).trim(); if(!PKG.matcher(s).matches()) throw new IOException("Nome de pacote inválido: "+s); out.packages.add(s); }
             for(int i=0;i<h.length();i++) { String s=h.getString(i).trim(); if(!SHA.matcher(s).matches()) throw new IOException("Hash inválido na posição "+i); out.hashes.add(s.toLowerCase(Locale.ROOT)); }
-            if(out.packages.isEmpty() && out.hashes.isEmpty()) throw new IOException("A base não contém indicadores.");
+            for (int i = 0; i < certs.length(); i++) {
+                Object value = certs.get(i);
+                if (!(value instanceof String) || !SHA.matcher((String)value).matches())
+                    throw new IOException("SHA-256 de certificado inválido na posição " + i);
+                out.certificates.add(((String)value).toLowerCase(Locale.ROOT));
+            }
+            if(out.packages.isEmpty() && out.hashes.isEmpty() && out.certificates.isEmpty()) throw new IOException("A base não contém indicadores.");
             return out;
         }
     }
@@ -78,14 +86,17 @@ final class Audit {
     }
     static Result run(Context c, Iocs iocs) throws Exception {
         Result r=new Result(); PackageManager pm=c.getPackageManager();
-        r.data.put("schema",1).put("app_version","0.3.0").put("started_utc",Instant.now().toString()).put("limitations",LIMIT);
+        r.data.put("schema",1).put("app_version","0.4.0").put("started_utc",Instant.now().toString()).put("limitations",LIMIT);
         JSONObject device=new JSONObject().put("manufacturer",Build.MANUFACTURER).put("model",Build.MODEL).put("android",Build.VERSION.RELEASE).put("sdk",Build.VERSION.SDK_INT).put("security_patch",Build.VERSION.SECURITY_PATCH);
         try { device.put("adb_enabled",Settings.Global.getInt(c.getContentResolver(),Settings.Global.ADB_ENABLED,0)!=0); } catch(Exception e) { r.error("Estado ADB",e); }
         try { device.put("developer_options",Settings.Global.getInt(c.getContentResolver(),Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,0)!=0); } catch(Exception e) { r.error("Opções desenvolvedor",e); }
         r.data.put("device",device);
-        r.data.put("ioc_base",new JSONObject().put("source",iocs.source).put("sha256",iocs.digest).put("package_count",iocs.packages.size()).put("apk_hash_count",iocs.hashes.size()));
+        r.data.put("ioc_base",new JSONObject().put("source",iocs.source).put("sha256",iocs.digest).put("package_count",iocs.packages.size()).put("apk_hash_count",iocs.hashes.size()).put("certificate_count",iocs.certificates.size()));
         List<PackageInfo> packages=new ArrayList<>();
-        try { packages.addAll(pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)); } catch(Exception e) { r.error("Inventário de pacotes",e); }
+        int flags = PackageManager.GET_PERMISSIONS;
+        if (!iocs.certificates.isEmpty()) flags |= Build.VERSION.SDK_INT >= 28
+                ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        try { packages.addAll(pm.getInstalledPackages(flags)); } catch(Exception e) { r.error("Inventário de pacotes",e); }
         packages.sort(Comparator.comparing(p->p.packageName));
         for(PackageInfo p:packages) {
             try {
@@ -105,6 +116,10 @@ final class Audit {
                 app.put("sensitive_requested",requested).put("sensitive_granted",granted).put("special_access_requested_not_verified",special);
                 if(!system && granted.length()>0 && !p.packageName.equals(c.getPackageName())) r.finding("REVISAR",p.packageName,label+" possui "+granted.length()+" permissões sensíveis concedidas. Permissões podem ser legítimas; confira a finalidade do app.");
                 if(iocs.packages.contains(p.packageName)) r.finding("IOC",p.packageName,"Nome de pacote coincide exatamente com a base selecionada. Não confirma identidade ou infecção.");
+                if (!iocs.certificates.isEmpty()) {
+                    try { checkCertificates(p, app, iocs, r); }
+                    catch (Exception e) { r.error("Certificados de " + p.packageName, e); }
+                }
                 if(!iocs.hashes.isEmpty()) {
                     JSONArray apkHashes=new JSONArray(); List<String> paths=new ArrayList<>(); if(a.sourceDir!=null) paths.add(a.sourceDir); if(a.splitSourceDirs!=null) Collections.addAll(paths,a.splitSourceDirs);
                     if(paths.isEmpty()) { r.hashFailed++; r.errors.put("APK inacessível: "+p.packageName); }
@@ -122,7 +137,16 @@ final class Audit {
             AccessibilityManager am=c.getSystemService(AccessibilityManager.class);
             for(AccessibilityServiceInfo s:am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
                 String id=s.getId(); if(id==null) id="Desconhecido";
-                accessibility.put(id); r.finding("REVISAR",id,"Serviço de acessibilidade habilitado. Pode ser legítimo; revise se não o reconhece.");
+                accessibility.put(id);
+                List<String> capabilities = new ArrayList<>();
+                int caps = s.getCapabilities();
+                if ((caps & AccessibilityServiceInfo.CAPABILITY_CAN_RETRIEVE_WINDOW_CONTENT) != 0)
+                    capabilities.add("ler conteúdo de janelas");
+                if (Build.VERSION.SDK_INT >= 30 && (caps & AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT) != 0)
+                    capabilities.add("capturar a tela");
+                String detail = capabilities.isEmpty() ? "" : " Capacidades declaradas: " + String.join(", ", capabilities) + ".";
+                r.finding("REVISAR", id, "Serviço de acessibilidade habilitado." + detail
+                        + " Confira se reconhece o serviço. Uma capacidade declarada não comprova uso.");
             }
         } catch(Exception e) { r.error("Acessibilidade",e); }
         JSONArray admins=new JSONArray();
@@ -134,6 +158,32 @@ final class Audit {
         r.data.put("summary",new JSONObject().put("apps_visible",r.apps.length()).put("ioc_matches",r.matches).put("review_items",r.reviews).put("apk_hashes_checked",r.hashChecked).put("apk_hashes_failed",r.hashFailed).put("errors",r.errors.length()));
         return r;
     }
+    private static void checkCertificates(PackageInfo pkg, JSONObject app, Iocs base, Result result) throws Exception {
+        Map<String,String> signers = new LinkedHashMap<>();
+        if (Build.VERSION.SDK_INT >= 28 && pkg.signingInfo != null) {
+            collectSigners(signers, pkg.signingInfo.getApkContentsSigners(), "atual");
+            if (!pkg.signingInfo.hasMultipleSigners())
+                collectSigners(signers, pkg.signingInfo.getSigningCertificateHistory(), "histórico");
+        } else if (Build.VERSION.SDK_INT < 28) {
+            collectSigners(signers, pkg.signatures, "informado pela API legada");
+        }
+        JSONArray entries = new JSONArray();
+        app.put("signing_certificates", entries);
+        if (signers.isEmpty()) result.errors.put("Certificado indisponível: " + pkg.packageName);
+        for (Map.Entry<String,String> signer : signers.entrySet()) {
+            entries.put(new JSONObject().put("sha256", signer.getKey()).put("status", signer.getValue()));
+            if (base.certificates.contains(signer.getKey()))
+                result.finding("IOC", pkg.packageName, "Certificado " + signer.getValue()
+                        + " coincide com a base (" + signer.getKey() + "). A coincidência exige validação independente.");
+        }
+    }
+
+    private static void collectSigners(Map<String,String> out, android.content.pm.Signature[] signatures, String status) throws Exception {
+        if (signatures == null) return;
+        for (android.content.pm.Signature signature : signatures)
+            if (signature != null) out.putIfAbsent(sha(signature.toByteArray()), status);
+    }
+
     static String hex(byte[] b) { StringBuilder s=new StringBuilder(); for(byte x:b) s.append(String.format(Locale.ROOT,"%02x",x&255)); return s.toString(); }
     static String sha(byte[] b) throws Exception { return hex(MessageDigest.getInstance("SHA-256").digest(b)); }
     static String shaFile(File f) throws Exception { MessageDigest md=MessageDigest.getInstance("SHA-256"); try(InputStream in=new FileInputStream(f)){byte[] b=new byte[65536]; int n; while((n=in.read(b))!=-1) md.update(b,0,n);} return hex(md.digest()); }
